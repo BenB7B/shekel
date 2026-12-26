@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>מחשבון שקל</title>
+<meta name="claude:search" content="מחשבון בעברית עם המרת מטבעות מול השקל וחישוב מס רווח הון 25% ונטו. מקלידים סכום, בוחרים מטבע ורואים את השווי בשקלים. עיצוב כהה בזהב עם מקשים עגולים.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box;margin:0;font-family:Rubik,system-ui,sans-serif}
+body{background:#000;color:#f3efe6}
+main{max-width:400px;margin:auto;padding:12px}
+button{border:0;cursor:pointer;color:#fff;background:#333;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid #FF9300}
+#cur{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+#cur button{flex:0 0 auto;min-width:96px;padding:8px 10px;border-radius:14px;text-align:right}
+#cur button.on{background:#FF9300;color:#fff}
+#cur small{display:block;font-size:12px;opacity:.75}
+#cur b{font-weight:600;direction:ltr;display:block}
+#screen{direction:ltr;text-align:right;padding:8px 6px}
+#expr{color:#8d877a;min-height:20px;font-size:15px;overflow-wrap:anywhere}
+#disp{font-size:72px;font-weight:300;line-height:1.2;white-space:nowrap}
+#sum{border-top:1px solid #35312a;border-bottom:1px solid #35312a;padding:8px 4px;margin-bottom:10px}
+#sum div{display:flex;justify-content:space-between;padding:3px 0}
+#sum span:last-child{direction:ltr}
+#sum .net{color:#FF9300;font-size:22px;font-weight:600}
+#tax{width:100%;padding:9px;border-radius:12px;margin-bottom:10px}
+#tax.on{background:#FF9300;color:#fff;font-weight:600}
+#pad{direction:ltr;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#pad button{aspect-ratio:1;border-radius:50%;font-size:32px}
+#pad .f{background:#606060}
+#pad .o{background:#FF9300;color:#fff}
+#pad .o.on{background:#fff;color:#FF9300}
+#pad .z{grid-column:span 2;aspect-ratio:auto;border-radius:99px}
+details{margin-top:14px;color:#b9b2a3;font-size:14px}
+summary{cursor:pointer;padding:6px 0}
+.r{display:flex;align-items:center;gap:8px;padding:4px 0}
+.r label{flex:1}
+.r input[type=number]{width:110px;direction:ltr;background:#1a1815;color:#f3efe6;border:1px solid #35312a;border-radius:8px;padding:6px;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+<button id="up" style="width:100%;padding:11px;border-radius:12px;background:#FF9300;font-weight:600;margin-bottom:6px">↻ עדכן שערים</button>
+<p id="st" style="font-size:12px;color:#999;padding-bottom:6px"></p>
+<div id="cur"></div>
+<div id="screen"><div id="expr"></div><div id="disp">0</div></div>
+<button id="tax">מס רווח הון 25%</button>
+<div id="sum"></div>
+<div id="pad"></div>
+<details><summary>מטבעות ושערים</summary>
+<p>השערים מתעדכנים אוטומטית פעם ביום. סמן אילו מטבעות להציג. <a style="color:#FF9300" href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>
+<div id="set"></div>
+</details>
+</main>
+<script>
+const C=[['ILS','שקל',1,1],['USD','דולר',3.308,1],['EUR','אירו',3.5322,1],['GBP','ליש״ט',4.2216,1],['CHF','פרנק שוויצרי',3.8192,1],['JPY','ין יפני',0.02045,1],['CAD','דולר קנדי',2.3002,0],['AUD','דולר אוסטרלי',2.1493,0],['JOD','דינר ירדני',4.666,0],['EGP','לירה מצרית',0.0614,0],['SEK','כתר שוודי',0.3147,0],['NOK','כתר נורווגי',0.3325,0],['DKK','כתר דני',0.4725,0],['ZAR','ראנד',0.186,0]];
+let S={src:'USD',tax:false,rate:{},show:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('shekelCalc'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('shekelCalc',JSON.stringify(S))}catch(e){}};
+const rate=c=>S.rate[c[0]]||c[2], shown=c=>c[0]==='ILS'||(S.show[c[0]]??!!c[3]);
+const $=id=>document.getElementById(id);
+let cur='0',tok=[],fresh=false,last=null;
+const fmt=(n,d=2)=>isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'שגיאה';
+const OP={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
+function calc(t){const s=[t[0]];for(let i=1;i<t.length;i+=2){const o=t[i],n=t[i+1];if(o==='×'||o==='÷')s.push(OP[o](s.pop(),n));else s.push(o,n)}let r=s[0];for(let i=1;i<s.length;i+=2)r=OP[s[i]](r,s[i+1]);return r}
+const num=()=>parseFloat(cur);
+const clean=n=>String(parseFloat(n.toPrecision(12)));
+function press(k){
+ if(cur==='NaN'||cur.includes('Inf')){cur='0';tok=[];last=null}
+ if(/^\d$/.test(k)){if(fresh){cur='0';fresh=false}if(cur.replace(/\D/g,'').length<12)cur=cur==='0'?k:cur==='-0'?'-'+k:cur+k}
+ else if(k==='.'){if(fresh){cur='0';fresh=false}if(!cur.includes('.'))cur+='.'}
+ else if(k==='AC'){cur='0';tok=[];fresh=false;last=null}
+ else if(k==='C'){cur='0';fresh=false}
+ else if(k==='±')cur=cur[0]==='-'?cur.slice(1):'-'+cur;
+ else if(k==='%'){const add=['+','−'].includes(tok.at(-1));cur=clean(add?calc(tok.slice(0,-1))*num()/100:num()/100);fresh=false}
+ else if(k==='⌫'){if(!fresh){cur=cur.slice(0,-1);if(cur===''||cur==='-')cur='0'}}
+ else if(OP[k]){if(fresh&&OP[tok.at(-1)])tok[tok.length-1]=k;else tok.push(num(),k);fresh=true}
+ else if(k==='='){
+  if(tok.length){const b=num();last=[tok.at(-1),b];cur=clean(calc([...tok,b]));tok=[]}
+  else if(last)cur=clean(OP[last[0]](num(),last[1]));
+  fresh=true}
+ render()}
+function render(){
+ const v=num()||0, src=C.find(c=>c[0]===S.src), ils=v*rate(src);
+ const tx=S.tax?Math.max(0,v)*.25:0, net=v-tx;
+ $('disp').textContent=/\.\d*$/.test(cur)?fmt(Math.trunc(v),0).replace(/^0$/,cur[0]==='-'?'-0':'0')+cur.slice(cur.indexOf('.')):fmt(v,8);
+ $('disp').style.fontSize=Math.min(72,620/$('disp').textContent.length)+'px';
+ $('expr').textContent=tok.map(x=>typeof x==='number'?fmt(x,8):x).join(' ');
+ $('cur').innerHTML=C.filter(shown).map(c=>`<button data-c="${c[0]}" class="${c[0]===S.src?'on':''}"><small>${c[1]}</small><b>${fmt(ils/rate(c))}</b></button>`).join('');
+ const row=(l,x,cl='')=>`<div class="${cl}"><span>${l}</span><span>${x}</span></div>`;
+ const il=n=>'₪'+fmt(n*rate(src));
+ $('sum').innerHTML=S.tax?row('רווח בשקלים',il(v))+row('מס 25%',il(tx))+row('נטו בשקלים',il(net),'net')+(S.src==='ILS'?'':row('נטו ב'+src[1],fmt(net))):row('שווי בשקלים',il(v),'net');
+ $('tax').className=S.tax?'on':'';$('tax').setAttribute('aria-pressed',S.tax);
+ $('ac').textContent=cur!=='0'&&!fresh?'C':'AC';
+ document.querySelectorAll('#pad .o').forEach(b=>b.classList.toggle('on',fresh&&b.textContent===tok.at(-1)&&b.textContent!=='='))}
+['⌫','AC','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','±','0','.','='].forEach((k,i)=>{
+ const b=document.createElement('button');b.textContent=k;if(k==='AC')b.id='ac';b.className=i<3?'f':'÷×−+='.includes(k)?'o':'';
+ b.onclick=()=>press(b.textContent);$('pad').append(b)});
+render();
+$('cur').onclick=e=>{const b=e.target.closest('button');if(b){S.src=b.dataset.c;save();render()}};
+$('tax').onclick=()=>{S.tax=!S.tax;save();render()};
+C.slice(1).forEach(c=>{const d=document.createElement('div');d.className='r';
+ d.innerHTML=`<input type="checkbox" id="s${c[0]}" ${shown(c)?'checked':''}><label for="s${c[0]}">${c[1]} (${c[0]})</label><input type="number" step="any" min="0" value="${rate(c)}" aria-label="שער ${c[1]}">`;
+ const [box,inp]=d.querySelectorAll('input');
+ box.onchange=()=>{S.show[c[0]]=box.checked;if(!box.checked&&S.src===c[0])S.src='ILS';save();render()};
+ inp.oninput=()=>{const n=parseFloat(inp.value);if(n>0){S.rate[c[0]]=n;save();render()}};
+ $('set').append(d)});
+onkeydown=e=>{if(e.target.tagName==='INPUT')return;const m={'*':'×','/':'÷','-':'−',Enter:'=',Backspace:'⌫',Escape:'AC'},k=m[e.key]||e.key;if(/^[\d.%=+×÷−⌫]$|^AC$/.test(k)){e.preventDefault();press(k)}};
+render();
+const stamp=()=>{$('st').textContent=S.at?'שערים מעודכנים ל־'+new Date(S.at).toLocaleDateString('he-IL'):'שערים שמורים מ־23.12.2026'};
+async function load(){stamp();try{const d=await(await fetch('https://open.er-api.com/v6/latest/ILS')).json();if(d.result!=='success')throw 0;
+ C.slice(1).forEach((c,i)=>{if(d.rates[c[0]]){S.rate[c[0]]=+(1/d.rates[c[0]]).toFixed(5);const inp=$('set').children[i].lastElementChild;inp.value=S.rate[c[0]]}});
+ S.at=d.time_last_update_unix*1000;save();render();stamp()}catch(e){stamp();$('st').textContent+=' (לא הצלחתי לעדכן כרגע)'}}
+$('up').onclick=async()=>{const b=$('up');b.disabled=true;b.textContent='מעדכן…';await load();b.disabled=false;b.textContent='↻ עדכן שערים'};
+load();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+</script>
+</body>
+</html>
